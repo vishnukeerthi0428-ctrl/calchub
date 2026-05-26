@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>CalcHub — All‑in‑One Calculators</title>
-  <meta name="description" content="Single‑file, deploy‑ready multi‑calculator app: EMI, Mortgage, SIP, BMI, Discount, Unit Price, Calories/TDEE, Age. Search, categories, share links, history. No libraries.">
+  <meta name="description" content="Single‑file, deploy‑ready multi‑calculator app: EMI, Mortgage, SIP, Compound Interest, Simple Interest, BMI, Body Fat, Discount, Tip, Percentage, Unit Price, Calories/TDEE, Age, Date Difference. Search, categories, share links, history. No libraries.">
   <style>
     :root{ --bg:#0b1220; --card:#10192d; --muted:#8aa0c6; --fg:#eaf0ff; --accent:#6ee7ff; --accent2:#a78bfa; --br:16px; --shadow:0 10px 30px rgba(0,0,0,.35); }
     *{box-sizing:border-box}
@@ -187,6 +187,39 @@ const CALCS = [
     ],
     notes: 'Does not include taxes or fees unless added to the price.'
   },
+  {
+    id: 'tip',
+    name: 'Tip Calculator',
+    category: 'everyday',
+    summary: 'Tip amount and total bill with split',
+    inputs: [
+      { key:'bill', label:'Bill amount', type:'number', min:0, step:'any', placeholder:'85.50', required:true },
+      { key:'tip', label:'Tip (%)', type:'number', min:0, step:'any', placeholder:'18', required:true },
+      { key:'people', label:'Split between (people)', type:'number', min:1, step:1, placeholder:'2' }
+    ],
+    outputs: [
+      { key:'tipAmt', label:'Tip amount', formula:({bill,tip})=> (bill||0)*((tip||0)/100), format:v=> formatCurrency(v) },
+      { key:'total', label:'Total (bill + tip)', formula:({bill,tipAmt})=> (bill||0)+(tipAmt||0), format:v=> formatCurrency(v) },
+      { key:'perPerson', label:'Per person', formula:({total,people})=> (people&&people>0)? total/people : total, format:v=> formatCurrency(v) }
+    ],
+    notes: 'Tip is calculated on the pre-tax bill amount you enter.'
+  },
+  {
+    id: 'percentage',
+    name: 'Percentage',
+    category: 'everyday',
+    summary: 'Find percentages, increases, and differences',
+    inputs: [
+      { key:'val', label:'Value', type:'number', step:'any', placeholder:'250', required:true },
+      { key:'pct', label:'Percentage (%)', type:'number', step:'any', placeholder:'15', required:true }
+    ],
+    outputs: [
+      { key:'ofVal', label:'% of value', formula:({val,pct})=> (val||0)*((pct||0)/100), format:v=> isFinite(v)? v.toLocaleString(undefined,{maximumFractionDigits:4}) : '—' },
+      { key:'increase', label:'Value + %', formula:({val,pct})=> (val||0)*(1+(pct||0)/100), format:v=> isFinite(v)? v.toLocaleString(undefined,{maximumFractionDigits:4}) : '—' },
+      { key:'decrease', label:'Value − %', formula:({val,pct})=> (val||0)*(1-(pct||0)/100), format:v=> isFinite(v)? v.toLocaleString(undefined,{maximumFractionDigits:4}) : '—' }
+    ],
+    notes: 'Use for quick percentage calculations: "what is X% of Y?"'
+  },
 
   // Finance
   {
@@ -243,6 +276,40 @@ const CALCS = [
     ],
     notes: 'FV = P * [((1+i)^n − 1)/i] * (1+i), where i is monthly rate, n is months.'
   },
+  {
+    id: 'compound-interest',
+    name: 'Compound Interest',
+    category: 'finance',
+    summary: 'Growth of a lump sum with compound interest',
+    inputs: [
+      { key:'p', label:'Principal', type:'number', min:0, step:'any', placeholder:'100000', required:true },
+      { key:'r', label:'Annual interest (%)', type:'number', min:0, step:'any', placeholder:'7', required:true },
+      { key:'n', label:'Compounds per year', type:'select', options:[{value:'1',label:'Annually'},{value:'2',label:'Semi-annually'},{value:'4',label:'Quarterly'},{value:'12',label:'Monthly'},{value:'365',label:'Daily'}], required:true },
+      { key:'t', label:'Time (years)', type:'number', min:0, step:'any', placeholder:'5', required:true }
+    ],
+    outputs: [
+      { key:'amount', label:'Future value', formula:({p,r,n,t})=> { const P=+p||0, R=(+r||0)/100, N=+n||1, T=+t||0; return P*Math.pow(1+R/N, N*T) }, format:v=> formatCurrency(v) },
+      { key:'earned', label:'Interest earned', formula:({amount,p})=> (amount||0)-(+p||0), format:v=> formatCurrency(v) },
+      { key:'growth', label:'Growth (%)', formula:({earned,p})=> (+p>0)? (earned/(+p))*100 : 0, format:v=> isFinite(v)? v.toFixed(2)+'%' : '—' }
+    ],
+    notes: 'A = P(1 + r/n)^(nt). More frequent compounding yields slightly more interest.'
+  },
+  {
+    id: 'simple-interest',
+    name: 'Simple Interest',
+    category: 'finance',
+    summary: 'Interest on a principal without compounding',
+    inputs: [
+      { key:'p', label:'Principal', type:'number', min:0, step:'any', placeholder:'100000', required:true },
+      { key:'r', label:'Annual interest (%)', type:'number', min:0, step:'any', placeholder:'6', required:true },
+      { key:'t', label:'Time (years)', type:'number', min:0, step:'any', placeholder:'3', required:true }
+    ],
+    outputs: [
+      { key:'interest', label:'Interest earned', formula:({p,r,t})=> (+p||0)*((+r||0)/100)*(+t||0), format:v=> formatCurrency(v) },
+      { key:'total', label:'Total amount', formula:({p,interest})=> (+p||0)+(interest||0), format:v=> formatCurrency(v) }
+    ],
+    notes: 'SI = P × R × T. No compounding; interest grows linearly.'
+  },
 
   // Health
   {
@@ -286,6 +353,24 @@ const CALCS = [
     ],
     notes: 'BMR via Mifflin–St Jeor; TDEE multiplies by activity factor. Not medical advice.'
   },
+  {
+    id: 'body-fat',
+    name: 'Body Fat (US Navy)',
+    category: 'health',
+    summary: 'Estimate body fat % using the US Navy method',
+    inputs: [
+      { key:'sex', label:'Sex', type:'select', options:[{value:'male',label:'Male'},{value:'female',label:'Female'}], required:true },
+      { key:'waist', label:'Waist (cm)', type:'number', min:0, step:'any', placeholder:'85', required:true },
+      { key:'neck', label:'Neck (cm)', type:'number', min:0, step:'any', placeholder:'38', required:true },
+      { key:'height', label:'Height (cm)', type:'number', min:0, step:'any', placeholder:'175', required:true },
+      { key:'hip', label:'Hip (cm, women only)', type:'number', min:0, step:'any', placeholder:'95' }
+    ],
+    outputs: [
+      { key:'bf', label:'Body fat %', formula:({sex,waist,neck,height,hip})=> { const w=+waist||0, n=+neck||0, h=+height||0, hp=+hip||0; if(!w||!n||!h) return NaN; if(sex==='male') return 495/(1.0324 - 0.19077*Math.log10((w-n)*0.393701) + 0.15456*Math.log10(h*0.393701)) - 450; return 495/(1.29579 - 0.35004*Math.log10((w+hp-n)*0.393701) + 0.22100*Math.log10(h*0.393701)) - 450 }, format:v=> isFinite(v)? v.toFixed(1)+'%' : '—' },
+      { key:'category', label:'Category', formula:({bf,sex})=> { if(!isFinite(bf)) return '—'; if(sex==='male') return bf<6?'Essential':bf<14?'Athletic':bf<18?'Fit':bf<25?'Average':'Obese'; return bf<14?'Essential':bf<21?'Athletic':bf<25?'Fit':bf<32?'Average':'Obese' } }
+    ],
+    notes: 'US Navy circumference method. Women must also enter hip measurement. Approximate only.'
+  },
 
   // Time
   {
@@ -296,6 +381,23 @@ const CALCS = [
     inputs: [ { key:'dob', label:'Date of birth', type:'date', required:true } ],
     outputs: [ { key:'age', label:'Age', formula:({dob})=> ageFromDOB(dob) } ],
     notes: 'Approximate; leap years and time zones may slightly affect day counts.'
+  },
+  {
+    id: 'date-diff',
+    name: 'Date Difference',
+    category: 'time',
+    summary: 'Days, weeks, and months between two dates',
+    inputs: [
+      { key:'from', label:'Start date', type:'date', required:true },
+      { key:'to', label:'End date', type:'date', required:true }
+    ],
+    outputs: [
+      { key:'days', label:'Days', formula:({from,to})=> { if(!from||!to) return NaN; const a=new Date(from), b=new Date(to); return Math.round((b-a)/(864e5)) }, format:v=> isFinite(v)? v.toLocaleString()+' days' : '—' },
+      { key:'weeks', label:'Weeks', formula:({days})=> isFinite(days)? days/7 : NaN, format:v=> isFinite(v)? v.toFixed(1)+' weeks' : '—' },
+      { key:'months', label:'Approx. months', formula:({days})=> isFinite(days)? days/30.4375 : NaN, format:v=> isFinite(v)? v.toFixed(1)+' months' : '—' },
+      { key:'years', label:'Approx. years', formula:({days})=> isFinite(days)? days/365.25 : NaN, format:v=> isFinite(v)? v.toFixed(2)+' years' : '—' }
+    ],
+    notes: 'Negative values mean the end date is before the start date.'
   }
 ];
 
@@ -397,6 +499,21 @@ function runTests(){
 
   // BMR test (male 72kg,175cm,30y)
   (function(){ const bmr = 10*72 + 6.25*175 - 5*30 + 5; assert('BMR (MSJ male): 72/175/30 ≈ 1668.75', approx(bmr, 1668.75, 0.01)); })();
+
+  // Tip calculator test
+  (function(){ const tipAmt = 85.50*(18/100); assert('Tip: $85.50 @18% ≈ $15.39', approx(tipAmt, 15.39, 0.01)); })();
+
+  // Percentage test
+  (function(){ const pctOf = 250*(15/100); assert('Percentage: 15% of 250 = 37.5', approx(pctOf, 37.5, 0.01)); })();
+
+  // Compound interest test: 100000 @7% annual for 5y
+  (function(){ const fv = 100000*Math.pow(1+0.07/1, 1*5); assert('CI: 100k @7% annual 5y ≈ 140,255.17', approx(fv, 140255.17, 1)); })();
+
+  // Simple interest test: 100000 @6% for 3y
+  (function(){ const si = 100000*0.06*3; assert('SI: 100k @6% 3y = 18,000', approx(si, 18000, 0.01)); })();
+
+  // Date diff test: 365 days in a non-leap year span
+  (function(){ const a=new Date('2023-01-01'), b=new Date('2024-01-01'); const days=Math.round((b-a)/864e5); assert('DateDiff: 2023-01-01 to 2024-01-01 = 365 days', days===365); })();
 
   // Router mode sanity
   assert('Router mode is history or hash', ROUTE.mode==='history' || ROUTE.mode==='hash', ROUTE.mode);
